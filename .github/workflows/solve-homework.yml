@@ -1,0 +1,39 @@
+name: Solve Homework Image
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_path:
+        description: "Path to homework image in the repo"
+        required: true
+        default: "homework.jpg"
+
+permissions:
+  contents: read
+
+jobs:
+  run-bot:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install google-genai pillow
+
+      - name: Run homework solver
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          INPUT_IMAGE: ${{ inputs.image_path }}
+        run: python solve.py
+
+      - name: Upload solved homework image
+        uses: actions/upload-artifact@v4
+        with:
+          name: solved-homework
+          path: solved.png
