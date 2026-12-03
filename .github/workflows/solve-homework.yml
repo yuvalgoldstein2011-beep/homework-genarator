@@ -1,16 +1,9 @@
-name: Solve Homework Image
+name: Solve Homework From Discord
 
 on:
   workflow_dispatch:
-    inputs:
-      image_path:
-        description: "Path to homework image in the repo"
-        required: true
-        default: "homework.jpg"
-      font_path:
-        description: "Path to Hebrew .ttf font file in the repo"
-        required: true
-        default: "PlaypenSansHebrew-Regular.ttf"
+  repository_dispatch:
+    types: [solve-homework]
 
 permissions:
   contents: read
@@ -28,17 +21,55 @@ jobs:
           python-version: "3.12"
 
       - name: Install dependencies
-        run: pip install google-genai pillow python-bidi
+        run: pip install google-genai pillow python-bidi requests
+
+      - name: Fetch latest image from Discord channel
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DISCORD_CHANNEL_ID: ${{ secrets.DISCORD_CHANNEL_ID }}
+        run: |
+          python - << 'EOF'
+          import os, requests
+
+          token = os.environ["DISCORD_BOT_TOKEN"]
+          channel_id = os.environ["DISCORD_CHANNEL_ID"]
+          headers = {"Authorization": f"Bot {token}"}
+
+          resp = requests.get(f"https://discord.com/api/v10/channels/{channel_id}/messages?limit=10", headers=headers)
+          resp.raise_for_status()
+
+          image_url = None
+          for msg in resp.json():
+              if msg.get("author", {}).get("bot"):
+                  continue
+              for att in msg.get("attachments", []):
+                  if att.get("content_type", "").startswith("image/"):
+                      image_url = att["url"]
+                      break
+              if image_url:
+                  break
+
+          if not image_url:
+              raise SystemExit("No user-uploaded image found in recent Discord messages.")
+
+          img_data = requests.get(image_url).content
+          with open("homework.jpg", "wb") as f:
+              f.write(img_data)
+          EOF
 
       - name: Run homework solver
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          INPUT_IMAGE: ${{ inputs.image_path }}
-          FONT_PATH: ${{ inputs.font_path }}
+          INPUT_IMAGE: homework.jpg
+          FONT_PATH: PlaypenSansHebrew-Regular.ttf
         run: python solve.py
 
-      - name: Upload solved homework image
-        uses: actions/upload-artifact@v4
-        with:
-          name: solved-homework
-          path: solved.png
+      - name: Post solved image back to Discord
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DISCORD_CHANNEL_ID: ${{ secrets.DISCORD_CHANNEL_ID }}
+        run: |
+          curl -sS -X POST "https://discord.com/api/v10/channels/${DISCORD_CHANNEL_ID}/messages" \
+            -H "Authorization: Bot ${DISCORD_BOT_TOKEN}" \
+            -F "payload_json={\"content\": \"הנה הפתרון מוכן:\"}" \
+            -F "files[0]=@solved.png"
