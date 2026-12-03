@@ -7,6 +7,10 @@ on:
         description: "Path to homework image in the repo"
         required: true
         default: "homework.jpg"
+      font_path:
+        description: "Path to Hebrew .ttf font file in the repo"
+        required: true
+        default: "DavidLibre-Regular.ttf"
 
 permissions:
   contents: read
@@ -24,12 +28,13 @@ jobs:
           python-version: "3.12"
 
       - name: Install dependencies
-        run: pip install google-genai pillow
+        run: pip install google-genai pillow python-bidi
 
       - name: Run homework solver
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           INPUT_IMAGE: ${{ inputs.image_path }}
+          FONT_PATH: ${{ inputs.font_path }}
         run: python solve.py
 
       - name: Upload solved homework image
