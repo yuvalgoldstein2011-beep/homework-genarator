@@ -1,9 +1,10 @@
-import json
-import os
-import random
+from bidi.algorithm import get_display
 from google import genai
 from google.genai import types
+import json
+import os
 from PIL import Image, ImageDraw, ImageFont
+import random
 
 
 def solve_worksheet(image_path: str) -> dict:
@@ -11,13 +12,15 @@ def solve_worksheet(image_path: str) -> dict:
     img = Image.open(image_path)
 
     prompt = """
-    Analyze this image of a homework sheet.
-    1. Extract each question and solve it clearly and concisely so it fits on a worksheet.
-    2. Detect the dominant existing ink or pencil color ("blue", "black", or "pencil").
-    3. Estimate normalized bounding boxes [ymin, xmin, ymax, xmax] (integers from 0 to 1000)
-       for the empty space where each answer should be written.
+    אתה עוזר שיעורי בית במתמטיקה (אלגברה וגאומטריה) בעברית.
+    נתח את התמונה של דף השיעורים:
+    1. חלץ כל שאלה ופתור אותה במדויק בעברית.
+    2. אם השאלה באלגברה: כתוב פתרון מתמטי תמציתי וברור (שלבים/תוצאה בלבד, ללא מלל או אותיות מיותרות).
+    3. אם השאלה בגאומטריה: כתוב את הפתרון ואת כל משפטי הגאומטריה / נימוקי ההוכחה המלאים בעברית תקנית (למשל: זוויות קודקודיות שוות, זוויות מתחלפות/מתאימות בין ישרים מקבילים שוות, משפט פיתגורס וכו').
+    4. זהה את צבע הכתיבה הדומיננטי ("blue", "black", או "pencil").
+    5. הערך קופסאות תוחמות מנורמלות [ymin, xmin, ymax, xmax] (מספרים שלמים בין 0 ל-1000) עבור המקום הפנוי שבו יש לכתוב כל תשובה.
 
-    Return ONLY valid JSON matching this structure:
+    החזר JSON תקני בלבד במבנה הבא:
     {
       "ink_color": "blue",
       "answers": [
@@ -44,6 +47,11 @@ def load_font(font_path: str, font_size: int) -> ImageFont.FreeTypeFont:
     if os.path.exists(font_path):
         return ImageFont.truetype(font_path, font_size)
     return ImageFont.load_default()
+
+
+def format_rtl_line(line: str) -> str:
+    # Converts logical Hebrew/mixed text to visual display order for Pillow
+    return get_display(line)
 
 
 def render_answers_on_image(
@@ -85,7 +93,8 @@ def render_answers_on_image(
         lines, current_line = [], ""
         for word in words:
             candidate = f"{current_line} {word}".strip()
-            bbox = draw.textbbox((0, 0), candidate, font=font)
+            visual_candidate = format_rtl_line(candidate)
+            bbox = draw.textbbox((0, 0), visual_candidate, font=font)
             if (bbox[2] - bbox[0]) <= max_line_width:
                 current_line = candidate
             else:
@@ -98,11 +107,18 @@ def render_answers_on_image(
         cursor_y = y0
         line_height = int(font_size * 1.35)
         for line in lines:
+            visual_line = format_rtl_line(line)
+            bbox = draw.textbbox((0, 0), visual_line, font=font)
+            line_w = bbox[2] - bbox[0]
+
+            # Align Hebrew lines toward the right edge of the answer box
+            aligned_x = max(x0, x1 - line_w)
             jitter_x = rng.randint(-2, 2)
             jitter_y = rng.randint(-2, 2)
+
             draw.text(
-                (x0 + jitter_x, cursor_y + jitter_y),
-                line,
+                (aligned_x + jitter_x, cursor_y + jitter_y),
+                visual_line,
                 font=font,
                 fill=fill_color,
             )
@@ -114,7 +130,7 @@ def render_answers_on_image(
 
 def main() -> None:
     input_image = os.environ.get("INPUT_IMAGE", "homework.jpg")
-    font_path = os.environ.get("FONT_PATH", "PatrickHand-Regular.ttf")
+    font_path = os.environ.get("FONT_PATH", "DavidLibre-Regular.ttf")
     output_image = os.environ.get("OUTPUT_IMAGE", "solved.png")
 
     if not os.path.exists(input_image):
