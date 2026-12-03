@@ -10,7 +10,7 @@ on:
       font_path:
         description: "Path to Hebrew .ttf font file in the repo"
         required: true
-        default: "DavidLibre-Regular.ttf"
+        default: "PlaypenSansHebrew-Regular.ttf"
 
 permissions:
   contents: read
